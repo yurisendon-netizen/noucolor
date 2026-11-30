@@ -60,7 +60,7 @@ export async function addHeader(doc, { title, subtitle }) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
   doc.setTextColor(...C.black);
-  doc.text('NOUCOLOR PRO', margin + 35, 21);
+  doc.text('NOUCOLOR', margin + 35, 21);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
