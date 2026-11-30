@@ -9,7 +9,7 @@ export function PrintHeader({ periodLabel, title = 'Informe de Productividad' })
       <div className="np-header-top">
         <img src={NOUCOLOR_LOGO} alt="Noucolor" className="np-logo" />
         <div className="np-company">
-          <h1 className="np-company-name">NOUCOLOR PRO</h1>
+          <h1 className="np-company-name">NOUCOLOR</h1>
           <p className="np-company-sub">Pintura i Decoració · Principat d'Andorra</p>
         </div>
         <div className="np-meta">
@@ -28,7 +28,7 @@ export function PrintFooter() {
     <div className="print-only np-footer">
       <div className="np-accent-bar" />
       <div className="np-footer-content">
-        <p className="np-footer-company">Noucolor Pro · Pintura i Decoració</p>
+        <p className="np-footer-company">Noucolor · Pintura i Decoració</p>
         <p>Document confidencial · Ús intern</p>
       </div>
     </div>
