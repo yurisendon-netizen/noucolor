@@ -1,5 +1,6 @@
 // Registro mensual de días fichados: convierte los datos del mes en una
 // cuadrícula trabajador × día con totales.
+import { esFestivo, FESTIVOS } from '@/lib/festivos';
 
 export const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 export const DOW = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
@@ -57,7 +58,9 @@ export function buildRegistro(data) {
     const d = i + 1;
     const date = `${month}-${String(d).padStart(2, '0')}`;
     const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-    return { d, date, dow, weekend: dow === 0 || dow === 6, future: date > today };
+    // Los festivos se tratan como fin de semana: no son laborables ni cuentan como falta.
+    const festivo = esFestivo(date);
+    return { d, date, dow, festivo, festivoNombre: FESTIVOS[date] || null, weekend: dow === 0 || dow === 6 || festivo, future: date > today };
   });
 
   const rows = data.employees.map((emp) => {
@@ -108,7 +111,7 @@ export function buildRegistro(data) {
         } else {
           cell = null;
         }
-      } else if (es.length > 0 || incs.some(i => i.type === 'sin_fichar')) {
+      } else if (!day.festivo && (es.length > 0 || incs.some(i => i.type === 'sin_fichar'))) {
         cell = { code: 'X', title: 'Falta / no fichó' };
         t.faltas += 1;
         detalle.push({ date: day.date, tipo: 'Falta', entrada: '—', salida: '—', horas: 0, extras: 0, notas: (incs.find(i => i.type === 'sin_fichar')?.description) || 'Sin fichar' });
