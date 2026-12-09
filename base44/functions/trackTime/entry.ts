@@ -3,6 +3,7 @@ import { verifySession, verifyPhoneSession, hashPin } from '../../shared/employe
 import { autoCloseAllOpenEntries, autoCloseEntry, canAutoClose, andorraNowParts, andorraLocalToUtc } from '../../shared/timeEntryAutoClose.ts';
 import { notifyAdminsPush } from '../../shared/cronMonitor.ts';
 import { sendOneSignalPush } from '../../shared/onesignalPush.ts';
+import { esFestivo } from '../../shared/festivos.ts';
 
 // Hora de Andorra: siempre con la zona horaria real (verano +02:00 / invierno
 // +01:00), nunca con un offset fijo.
@@ -860,6 +861,8 @@ Deno.serve(async (req) => {
         // Con horario flexible no hay falta por no fichar a las 8:30.
         if (caller.horario_flexible) return Response.json({ success: true, skipped: true });
         const { clockIn, date, description } = body;
+        // Festivo: no hay falta por no fichar.
+        if (esFestivo(date)) return Response.json({ success: true, skipped: true });
         // Con vacaciones (u otro justificante) aprobado ese día tampoco hay falta.
         {
           const js = await base44.asServiceRole.entities.Justificante.filter({ employee_id: empId, status: 'aprobado' });
