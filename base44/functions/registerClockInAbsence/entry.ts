@@ -2,6 +2,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.38';
 import { requireCronSecret } from '../../shared/cronAuth.ts';
 import { sendOneSignalPush } from '../../shared/onesignalPush.ts';
 import { runCronTracked } from '../../shared/cronMonitor.ts';
+import { esFestivo } from '../../shared/festivos.ts';
 
 // ── OPERACIÓN DE SISTEMA: disparada por cron a las 08:30 hora de Andorra
 // (UTC+2 verano → 06:30 UTC) en días laborables. Sin usuario detrás.
@@ -22,6 +23,10 @@ Deno.serve(async (req) => {
   const base44 = createClientFromRequest(req);
   return await runCronTracked(base44, 'registerClockInAbsence', async () => {
     const today = todayLocalDate();
+    // Festivo: nadie tiene que fichar, no se registran faltas.
+    if (esFestivo(today)) {
+      return Response.json({ success: true, date: today, registered: 0, message: 'Festivo: no se registra nada' });
+    }
     // Nunca registrar faltas antes de las 08:30 hora de Andorra (en invierno un
     // cron en UTC caería a las 07:30 y marcaría faltas a gente que aún no ha llegado).
     const [lh, lm] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Andorra', hour: '2-digit', minute: '2-digit', hour12: false })
