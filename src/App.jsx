@@ -18,6 +18,7 @@ import AppLayout from '@/components/layout/AppLayout';
 import Dashboard from '@/pages/Dashboard';
 import ControlHorario from '@/pages/ControlHorario';
 import HorasExtras from '@/pages/HorasExtras';
+import Material from '@/pages/Material';
 import PartesTrabajo from '@/pages/PartesTrabajo';
 import Calendario from '@/pages/Calendario';
 import Vacaciones from '@/pages/Vacaciones';
@@ -72,6 +73,7 @@ function App() {
                   <Route path="/" element={<Dashboard />} />
                   <Route path="/control-horario" element={<ControlHorario />} />
                 <Route path="/horas-extras" element={<HorasExtras />} />
+                  <Route path="/material" element={<Material />} />
                   <Route path="/partes-trabajo" element={<PartesTrabajo />} />
                   <Route path="/partes-diarios" element={<PartesDiarios />} />
                   <Route path="/calendario" element={<Calendario />} />
