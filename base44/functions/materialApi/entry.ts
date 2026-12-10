@@ -125,6 +125,10 @@ Deno.serve(async (req) => {
         if (!it) return Response.json({ success: false, error: 'No encontrado' }, { status: 404 });
         if (it.tipo !== 'pedido') return Response.json({ success: false, error: 'Solo los pedidos tienen estado.' }, { status: 400 });
         const patch: any = { status, nota_admin: clean(body.nota, 300) };
+        if (typeof body.albaranUrl === 'string') {
+          const alb = clean(body.albaranUrl, 1000);
+          patch.albaran_url = /^https:\/\//i.test(alb) ? alb : '';
+        }
         if (status === 'entregado') {
           patch.entregado_por = employee.full_name;
           patch.entregado_fecha = new Date().toISOString();
