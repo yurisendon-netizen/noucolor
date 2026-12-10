@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { authInvoke } from '@/lib/authInvoke';
-import { Plus, Check, Undo2, Trash2, Package, Store, Warehouse, Camera, X } from 'lucide-react';
+import { Plus, Check, Undo2, Trash2, Package, Store, Warehouse, Camera, X, ShoppingCart, Copy, Share2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,6 +28,34 @@ async function compressImage(file, max = 1280, quality = 0.8) {
   } catch { return file; }
 }
 const URG_ORDER = { hoy: 0, semana: 1, normal: 2 };
+
+// Lista de la compra: pedidos abiertos (sin los "no hay") agrupados por obra.
+function buildCompra(pedidos) {
+  const abiertos = pedidos.filter(i => ['pendiente', 'parcial', 'comprando'].includes(i.status));
+  const grupos = {};
+  abiertos.forEach(i => {
+    const k = (i.obra || '').trim() || 'Sin obra';
+    (grupos[k] = grupos[k] || []).push(i);
+  });
+  return Object.keys(grupos)
+    .sort((a, b) => (a === 'Sin obra') - (b === 'Sin obra') || a.localeCompare(b))
+    .map(obra => ({
+      obra,
+      items: grupos[obra].slice().sort((a, b) => (URG_ORDER[a.urgencia] ?? 2) - (URG_ORDER[b.urgencia] ?? 2)),
+    }));
+}
+function compraTexto(grupos) {
+  const hoy = new Date().toLocaleDateString('es-ES');
+  let t = `🛒 Lista de la compra (${hoy})\n`;
+  grupos.forEach(g => {
+    t += `\n📍 ${g.obra}\n`;
+    g.items.forEach(i => {
+      const urg = i.urgencia === 'hoy' ? ' 🚨 HOY' : i.urgencia === 'semana' ? ' ⏰ esta semana' : '';
+      t += `- ${i.descripcion}${i.cantidad ? ` (${i.cantidad})` : ''} — ${i.employee_name}${urg}\n`;
+    });
+  });
+  return t.trim();
+}
 // Estados de un pedido: abiertos = todavía hay que atenderlos.
 const OPEN = ['pendiente', 'parcial', 'comprando'];
 const ESTADOS = [
@@ -69,8 +97,18 @@ export default function Material() {
   const [estadoDlg, setEstadoDlg] = useState(null); // pedido al que se le cambia el estado
   const [estadoSel, setEstadoSel] = useState('pendiente');
   const [nota, setNota] = useState('');
+  const [compraOpen, setCompraOpen] = useState(false);
 
   useEffect(() => { load(); }, []);
+
+  async function copiarCompra(texto) {
+    try { await navigator.clipboard.writeText(texto); toast({ variant: 'success', title: 'Lista copiada' }); }
+    catch { toast({ title: 'No se ha podido copiar', variant: 'destructive' }); }
+  }
+  function compartirCompra(texto) {
+    if (navigator.share) { navigator.share({ text: texto }).catch(() => {}); return; }
+    window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank');
+  }
 
   async function load() {
     try {
@@ -179,6 +217,7 @@ export default function Material() {
         subtitle={isAdmin ? 'Pedidos de material y recogidas de todos' : 'Pide material y apunta lo que recoges'}
         actions={
           <div className="flex gap-2 flex-wrap">
+            {isAdmin && <Button onClick={() => setCompraOpen(true)} variant="secondary" className="gap-2"><ShoppingCart size={18} /> Lista de la compra</Button>}
             <Button onClick={() => open('pedido')} className="gap-2"><Plus size={18} /> Pedir material</Button>
             <Button onClick={() => open('recogida')} variant="secondary" className="gap-2"><Package size={18} /> Apuntar recogida</Button>
           </div>
@@ -270,6 +309,41 @@ export default function Material() {
           </div>
           <Textarea placeholder="Nota para el trabajador (opcional): ej. llega el viernes" value={nota} onChange={e => setNota(e.target.value)} className="bg-secondary border-border" />
           <Button onClick={saveEstado} className="w-full h-11">Guardar</Button>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={compraOpen} onOpenChange={setCompraOpen}>
+        <DialogContent className="bg-card border-border max-w-lg w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
+          <DialogHeader><DialogTitle>Lista de la compra</DialogTitle></DialogHeader>
+          {(() => {
+            const grupos = buildCompra(pedidos);
+            if (grupos.length === 0) return <p className="text-sm text-muted-foreground">No hay nada pendiente de comprar.</p>;
+            const texto = compraTexto(grupos);
+            return (
+              <div className="space-y-4">
+                {grupos.map(g => (
+                  <div key={g.obra}>
+                    <p className="font-semibold mb-1">📍 {g.obra}</p>
+                    <ul className="space-y-1 text-sm">
+                      {g.items.map(i => (
+                        <li key={i.id} className="flex flex-wrap items-center gap-x-2">
+                          <span>• {i.descripcion}{i.cantidad ? ` (${i.cantidad})` : ''}</span>
+                          <span className="text-muted-foreground">— {i.employee_name}</span>
+                          {i.urgencia === 'hoy' && <Badge cls="bg-red-500/20 text-red-400">HOY</Badge>}
+                          {i.urgencia === 'semana' && <Badge cls="bg-orange-500/20 text-orange-400">Esta semana</Badge>}
+                          {i.status !== 'pendiente' && STATUS_BADGE[i.status] && <Badge cls={STATUS_BADGE[i.status].cls}>{STATUS_BADGE[i.status].label}</Badge>}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+                <div className="grid grid-cols-2 gap-2 pt-2">
+                  <Button variant="secondary" onClick={() => copiarCompra(texto)} className="gap-2"><Copy size={16} /> Copiar</Button>
+                  <Button onClick={() => compartirCompra(texto)} className="gap-2"><Share2 size={16} /> Compartir</Button>
+                </div>
+              </div>
+            );
+          })()}
         </DialogContent>
       </Dialog>
 
