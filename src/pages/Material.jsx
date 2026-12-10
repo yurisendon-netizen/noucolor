@@ -509,16 +509,7 @@ export default function Material() {
             )}
             {dialog === 'pedido' && (
               <div>
-                <p className="text-sm font-medium mb-2">¿Cuándo lo necesitas?</p>
-                <div className="grid grid-cols-3 gap-2">
-                  {URG_OPTS.map(o => (
-                    <Button key={o.value} type="button" variant={form.urgencia === o.value ? 'default' : 'secondary'} onClick={() => setForm({ ...form, urgencia: o.value })}
-                      className={form.urgencia === o.value && o.value === 'hoy' ? 'bg-red-600 hover:bg-red-600/90 text-white' : ''}>
-                      {o.label}
-                    </Button>
-                  ))}
-                </div>
-                <Input placeholder="O escribe para cuándo (ej. viernes a primera hora)" maxLength={120} value={form.paraCuando} onChange={e => setForm({ ...form, paraCuando: e.target.value })} className="mt-2 bg-secondary border-border" />
+                <Input placeholder="¿Para cuándo lo necesitas? Ej: el viernes" maxLength={120} value={form.paraCuando} onChange={e => setForm({ ...form, paraCuando: e.target.value })} className="bg-secondary border-border" />
               </div>
             )}
             <div>
