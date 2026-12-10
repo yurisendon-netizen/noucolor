@@ -41,6 +41,10 @@
       "type": "string",
       "description": "Nombre de la tienda si origen = tienda"
     },
+    "foto_url": {
+      "type": "string",
+      "description": "Foto del material (opcional)"
+    },
     "urgencia": {
       "type": "string",
       "enum": [
