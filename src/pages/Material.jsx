@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { authInvoke } from '@/lib/authInvoke';
-import { Plus, Check, Undo2, Trash2, Package, Store, Warehouse } from 'lucide-react';
+import { Plus, Check, Undo2, Trash2, Package, Store, Warehouse, Camera, X } from 'lucide-react';
+import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -10,7 +11,22 @@ import useEmployeeProfile from '@/hooks/useEmployeeProfile';
 import PageHeader from '@/components/shared/PageHeader';
 import moment from 'moment';
 
-const EMPTY = { descripcion: '', cantidad: '', obra: '', origen: 'taller', tiendaNombre: '', urgencia: 'normal' };
+const EMPTY = { descripcion: '', cantidad: '', obra: '', origen: 'taller', tiendaNombre: '', urgencia: 'normal', fotoUrl: '' };
+
+// Reduce la foto (máx. 1280 px, JPEG) para que suba rápido con datos móviles.
+async function compressImage(file, max = 1280, quality = 0.8) {
+  if (!file.type.startsWith('image/')) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale);
+    c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', quality));
+    return blob ? new File([blob], 'material.jpg', { type: 'image/jpeg' }) : file;
+  } catch { return file; }
+}
 const URG_ORDER = { hoy: 0, semana: 1, normal: 2 };
 const URG_OPTS = [
   { value: 'normal', label: 'Normal' },
@@ -32,6 +48,8 @@ export default function Material() {
   const [form, setForm] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
   const [filtro, setFiltro] = useState('pendiente'); // pendiente | todos
+  const [uploading, setUploading] = useState(false);
+  const [verFoto, setVerFoto] = useState(null);
 
   useEffect(() => { load(); }, []);
 
@@ -47,6 +65,20 @@ export default function Material() {
     const res = await authInvoke('materialApi', { operation, ...extra });
     if (res?.data?.error || res?.data?.success === false) throw new Error(res?.data?.error || 'Error');
     return res;
+  }
+
+  async function handleFoto(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploading(true);
+    try {
+      const small = await compressImage(file);
+      const res = await base44.integrations.Core.UploadFile({ file: small });
+      setForm(f => ({ ...f, fotoUrl: res.file_url }));
+    } catch (err) {
+      toast({ title: 'No se ha podido subir la foto', variant: 'destructive' });
+    } finally { setUploading(false); }
   }
 
   function open(tipo) {
@@ -143,6 +175,11 @@ export default function Material() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-semibold break-words">{it.descripcion}{it.cantidad ? ` · ${it.cantidad}` : ''}</p>
+                  {it.foto_url && (
+                    <button type="button" onClick={() => setVerFoto(it.foto_url)} className="mt-2 block">
+                      <img src={it.foto_url} alt="Foto del material" loading="lazy" className="h-20 w-20 object-cover rounded-lg border border-border" />
+                    </button>
+                  )}
                   <p className="text-sm text-muted-foreground mt-1">
                     {isAdmin && <span className="text-foreground">{it.employee_name} · </span>}
                     {moment(it.fecha || it.created_date).format('DD/MM/YYYY')}
@@ -181,6 +218,13 @@ export default function Material() {
         </div>
       )}
 
+      <Dialog open={!!verFoto} onOpenChange={(o) => !o && setVerFoto(null)}>
+        <DialogContent className="bg-card border-border max-w-lg w-[calc(100vw-1.5rem)] p-2">
+          <DialogHeader><DialogTitle className="sr-only">Foto del material</DialogTitle></DialogHeader>
+          {verFoto && <img src={verFoto} alt="Foto del material" className="w-full max-h-[80dvh] object-contain rounded-lg" />}
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!dialog} onOpenChange={(o) => !o && setDialog(null)}>
         <DialogContent className="bg-card border-border max-w-lg w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-6">
           <DialogHeader>
@@ -213,6 +257,19 @@ export default function Material() {
                 </div>
               </div>
             )}
+            <div>
+              <input id="material-foto" type="file" accept="image/*" capture="environment" onChange={handleFoto} className="hidden" />
+              {form.fotoUrl ? (
+                <div className="flex items-center gap-3">
+                  <img src={form.fotoUrl} alt="Foto" className="h-20 w-20 object-cover rounded-lg border border-border" />
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setForm({ ...form, fotoUrl: '' })} className="text-red-400"><X size={16} className="mr-1" /> Quitar foto</Button>
+                </div>
+              ) : (
+                <Button type="button" variant="secondary" disabled={uploading} onClick={() => document.getElementById('material-foto')?.click()} className="w-full gap-2">
+                  <Camera size={18} /> {uploading ? 'Subiendo...' : 'Añadir foto (opcional)'}
+                </Button>
+              )}
+            </div>
             <Textarea
               placeholder={dialog === 'pedido' ? '¿Qué material necesitas?' : '¿Qué material has cogido?'}
               value={form.descripcion}
@@ -223,7 +280,7 @@ export default function Material() {
               <Input placeholder="Cantidad (ej. 3 botes)" value={form.cantidad} onChange={e => setForm({ ...form, cantidad: e.target.value })} className="bg-secondary border-border" />
               <Input placeholder="Obra" value={form.obra} onChange={e => setForm({ ...form, obra: e.target.value })} className="bg-secondary border-border" />
             </div>
-            <Button onClick={save} disabled={saving || !form.descripcion.trim()} className="w-full h-11">
+            <Button onClick={save} disabled={saving || uploading || !form.descripcion.trim()} className="w-full h-11">
               {dialog === 'pedido' ? 'Enviar petición' : 'Apuntar'}
             </Button>
           </div>
