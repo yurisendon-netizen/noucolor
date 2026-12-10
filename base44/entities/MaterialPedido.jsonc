@@ -53,6 +53,10 @@
       "type": "string",
       "description": "Solo en recogidas de tienda: foto del ticket (opcional)"
     },
+    "albaran_url": {
+      "type": "string",
+      "description": "Foto del albar\u00e1n que adjunta el admin al comprar o recoger el material (opcional)"
+    },
     "para_cuando": {
       "type": "string",
       "description": "Solo en pedidos: texto libre de para cu\u00e1ndo lo necesita (ej. viernes a primera hora)"
