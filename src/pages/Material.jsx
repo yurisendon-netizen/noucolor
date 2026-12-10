@@ -98,6 +98,7 @@ export default function Material() {
   const [estadoSel, setEstadoSel] = useState('pendiente');
   const [nota, setNota] = useState('');
   const [compraOpen, setCompraOpen] = useState(false);
+  const [obraFiltro, setObraFiltro] = useState('');
 
   useEffect(() => { load(); }, []);
 
@@ -203,12 +204,15 @@ export default function Material() {
       return (URG_ORDER[a.urgencia] ?? 2) - (URG_ORDER[b.urgencia] ?? 2);
     });
   const pendientes = pedidos.filter(i => OPEN.includes(i.status)).length;
+  // Obras usadas hasta ahora (para filtrar y para autocompletar al escribir).
+  const obras = useMemo(() => [...new Set(items.map(i => (i.obra || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [items]);
 
   if (loading) {
     return <div className="flex items-center justify-center h-64"><div className="w-6 h-6 border-2 border-muted border-t-primary rounded-full animate-spin" /></div>;
   }
 
-  const lista = tab === 'pedidos' ? pedidosVista : recogidas;
+  const listaBase = tab === 'pedidos' ? pedidosVista : recogidas;
+  const lista = obraFiltro ? listaBase.filter(i => (i.obra || '').trim() === obraFiltro) : listaBase;
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto">
@@ -237,6 +241,16 @@ export default function Material() {
           </Button>
         )}
       </div>
+
+      {obras.length > 0 && (
+        <div className="flex items-center gap-2 mb-4">
+          <select value={obraFiltro} onChange={e => setObraFiltro(e.target.value)} className="h-10 flex-1 rounded-md border border-border bg-secondary px-3 text-sm">
+            <option value="">Todas las obras</option>
+            {obras.map(o => <option key={o} value={o}>{o}</option>)}
+          </select>
+          {obraFiltro && <Button variant="ghost" size="sm" onClick={() => setObraFiltro('')}><X size={16} className="mr-1" /> Quitar</Button>}
+        </div>
+      )}
 
       {lista.length === 0 ? (
         <div className="bg-card rounded-xl border border-border p-10 text-center text-muted-foreground">
@@ -311,6 +325,8 @@ export default function Material() {
           <Button onClick={saveEstado} className="w-full h-11">Guardar</Button>
         </DialogContent>
       </Dialog>
+
+      <datalist id="material-obras">{obras.map(o => <option key={o} value={o} />)}</datalist>
 
       <Dialog open={compraOpen} onOpenChange={setCompraOpen}>
         <DialogContent className="bg-card border-border max-w-lg w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
@@ -407,7 +423,7 @@ export default function Material() {
             />
             <div className="grid grid-cols-2 gap-3">
               <Input placeholder="Cantidad (ej. 3 botes)" value={form.cantidad} onChange={e => setForm({ ...form, cantidad: e.target.value })} className="bg-secondary border-border" />
-              <Input placeholder="Obra" value={form.obra} onChange={e => setForm({ ...form, obra: e.target.value })} className="bg-secondary border-border" />
+              <Input placeholder="Obra" list="material-obras" value={form.obra} onChange={e => setForm({ ...form, obra: e.target.value })} className="bg-secondary border-border" />
             </div>
             <Button onClick={save} disabled={saving || uploading || !form.descripcion.trim()} className="w-full h-11">
               {dialog === 'pedido' ? 'Enviar petición' : 'Apuntar'}
