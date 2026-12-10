@@ -11,7 +11,7 @@ import useEmployeeProfile from '@/hooks/useEmployeeProfile';
 import PageHeader from '@/components/shared/PageHeader';
 import moment from 'moment';
 
-const EMPTY = { descripcion: '', cantidad: '', obra: '', origen: 'taller', tiendaNombre: '', urgencia: 'normal', fotoUrl: '' };
+const EMPTY = { descripcion: '', cantidad: '', obra: '', origen: 'taller', tiendaNombre: '', urgencia: 'normal', fotoUrl: '', importe: '', ticketUrl: '' };
 
 // Reduce la foto (máx. 1280 px, JPEG) para que suba rápido con datos móviles.
 async function compressImage(file, max = 1280, quality = 0.8) {
@@ -125,7 +125,7 @@ export default function Material() {
     return res;
   }
 
-  async function handleFoto(e) {
+  async function handleFoto(e, campo = 'fotoUrl') {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -133,7 +133,7 @@ export default function Material() {
     try {
       const small = await compressImage(file);
       const res = await base44.integrations.Core.UploadFile({ file: small });
-      setForm(f => ({ ...f, fotoUrl: res.file_url }));
+      setForm(f => ({ ...f, [campo]: res.file_url }));
     } catch (err) {
       toast({ title: 'No se ha podido subir la foto', variant: 'destructive' });
     } finally { setUploading(false); }
@@ -268,6 +268,13 @@ export default function Material() {
         </div>
       )}
 
+      {tab === 'recogidas' && (() => {
+        const total = lista.reduce((s, i) => s + (Number(i.importe) || 0), 0);
+        return total > 0 ? (
+          <p className="text-sm mb-3 px-3 py-2 rounded-lg bg-secondary/60">💶 Gastado en tienda{obraFiltro ? ` (${obraFiltro})` : ''}: <span className="font-semibold">{total.toFixed(2).replace('.', ',')} €</span></p>
+        ) : null;
+      })()}
+
       {lista.length === 0 ? (
         <div className="bg-card rounded-xl border border-border p-10 text-center text-muted-foreground">
           {tab === 'pedidos' ? 'No hay pedidos de material.' : 'No hay recogidas apuntadas.'}
@@ -305,6 +312,12 @@ export default function Material() {
                 <p className="text-xs text-muted-foreground mt-2">
                   Entregado el {moment(it.entregado_fecha).format('DD/MM/YYYY HH:mm')}{it.entregado_por ? ` por ${it.entregado_por}` : ''}
                 </p>
+              )}
+              {it.tipo === 'recogida' && (it.importe > 0 || it.ticket_url) && (
+                <div className="flex items-center gap-3 mt-2">
+                  {it.importe > 0 && <span className="text-sm font-semibold">💶 {Number(it.importe).toFixed(2).replace('.', ',')} €</span>}
+                  {it.ticket_url && <button type="button" onClick={() => setVerFoto(it.ticket_url)} className="text-sm underline text-muted-foreground">Ver ticket</button>}
+                </div>
               )}
               {it.tipo === 'pedido' && it.nota_admin && (
                 <p className="text-sm mt-2 px-3 py-2 rounded-lg bg-secondary/60"><span className="text-muted-foreground">Nota: </span>{it.nota_admin}</p>
@@ -403,7 +416,21 @@ export default function Material() {
               </div>
             )}
             {dialog === 'recogida' && form.origen === 'tienda' && (
-              <Input placeholder="¿En qué tienda?" value={form.tiendaNombre} onChange={e => setForm({ ...form, tiendaNombre: e.target.value })} className="bg-secondary border-border" />
+              <div className="space-y-3">
+                <Input placeholder="¿En qué tienda?" value={form.tiendaNombre} onChange={e => setForm({ ...form, tiendaNombre: e.target.value })} className="bg-secondary border-border" />
+                <Input type="text" inputMode="decimal" placeholder="Importe pagado en € (opcional)" value={form.importe} onChange={e => setForm({ ...form, importe: e.target.value })} className="bg-secondary border-border" />
+                <input id="material-ticket" type="file" accept="image/*" capture="environment" onChange={(e) => handleFoto(e, 'ticketUrl')} className="hidden" />
+                {form.ticketUrl ? (
+                  <div className="flex items-center gap-3">
+                    <img src={form.ticketUrl} alt="Ticket" className="h-20 w-20 object-cover rounded-lg border border-border" />
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setForm({ ...form, ticketUrl: '' })} className="text-red-400"><X size={16} className="mr-1" /> Quitar ticket</Button>
+                  </div>
+                ) : (
+                  <Button type="button" variant="secondary" disabled={uploading} onClick={() => document.getElementById('material-ticket')?.click()} className="w-full gap-2">
+                    <Camera size={18} /> {uploading ? 'Subiendo...' : 'Foto del ticket (opcional)'}
+                  </Button>
+                )}
+              </div>
             )}
             {dialog === 'pedido' && (
               <div>
