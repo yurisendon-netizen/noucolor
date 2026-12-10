@@ -53,6 +53,10 @@
       "type": "string",
       "description": "Solo en recogidas de tienda: foto del ticket (opcional)"
     },
+    "para_cuando": {
+      "type": "string",
+      "description": "Solo en pedidos: texto libre de para cu\u00e1ndo lo necesita (ej. viernes a primera hora)"
+    },
     "nota_admin": {
       "type": "string",
       "description": "Nota del admin al cambiar el estado (opcional)"
