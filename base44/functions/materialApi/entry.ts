@@ -44,6 +44,9 @@ Deno.serve(async (req) => {
           fecha: todayAndorra(),
           status: tipo === 'recogida' ? 'recogido' : 'pendiente',
         };
+        if (tipo === 'pedido') {
+          rec.urgencia = ['hoy', 'semana'].includes(body.urgencia) ? body.urgencia : 'normal';
+        }
         if (tipo === 'recogida') {
           const origen = body.origen === 'tienda' ? 'tienda' : 'taller';
           rec.origen = origen;
@@ -55,7 +58,8 @@ Deno.serve(async (req) => {
           try {
             const cant = rec.cantidad ? ` (${rec.cantidad})` : '';
             const obra = rec.obra ? ` · ${rec.obra}` : '';
-            await notifyAdminsPush(base44, '📦 Pedido de material',
+            const titulo = rec.urgencia === 'hoy' ? '🚨 Pedido URGENTE (hoy)' : rec.urgencia === 'semana' ? '⏰ Pedido de material (esta semana)' : '📦 Pedido de material';
+            await notifyAdminsPush(base44, titulo,
               `${employee.full_name} pide: ${rec.descripcion.slice(0, 120)}${cant}${obra}`,
               { target_url: '/material' });
           } catch (e) { console.error('push material', e?.message); }
