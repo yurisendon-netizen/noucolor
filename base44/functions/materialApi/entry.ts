@@ -74,7 +74,13 @@ Deno.serve(async (req) => {
         if (tipo === 'recogida') {
           const origen = body.origen === 'tienda' ? 'tienda' : 'taller';
           rec.origen = origen;
-          if (origen === 'tienda') rec.tienda_nombre = clean(body.tiendaNombre, 200);
+          if (origen === 'tienda') {
+            rec.tienda_nombre = clean(body.tiendaNombre, 200);
+            const imp = Number(String(body.importe ?? '').replace(',', '.'));
+            if (Number.isFinite(imp) && imp > 0 && imp < 100000) rec.importe = Math.round(imp * 100) / 100;
+            const ticket = clean(body.ticketUrl, 1000);
+            if (/^https:\/\//i.test(ticket)) rec.ticket_url = ticket;
+          }
         }
         const created = await M.create(rec);
         // Aviso a los admins cuando un trabajador pide material (no por recogidas).
