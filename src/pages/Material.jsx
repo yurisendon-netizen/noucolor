@@ -28,6 +28,22 @@ async function compressImage(file, max = 1280, quality = 0.8) {
   } catch { return file; }
 }
 const URG_ORDER = { hoy: 0, semana: 1, normal: 2 };
+// Estados de un pedido: abiertos = todavía hay que atenderlos.
+const OPEN = ['pendiente', 'parcial', 'comprando'];
+const ESTADOS = [
+  { value: 'entregado', label: 'Entregado' },
+  { value: 'parcial', label: 'Entrega parcial' },
+  { value: 'comprando', label: 'Lo compro' },
+  { value: 'no_hay', label: 'No hay' },
+  { value: 'pendiente', label: 'Pendiente' },
+];
+const STATUS_BADGE = {
+  pendiente: { label: 'Pendiente', cls: 'bg-yellow-500/15 text-yellow-400' },
+  parcial: { label: 'Entrega parcial', cls: 'bg-sky-500/15 text-sky-400' },
+  comprando: { label: 'Lo compro', cls: 'bg-indigo-500/15 text-indigo-400' },
+  no_hay: { label: 'No hay', cls: 'bg-red-500/15 text-red-400' },
+  entregado: { label: 'Entregado', cls: 'bg-emerald-500/15 text-emerald-400' },
+};
 const URG_OPTS = [
   { value: 'normal', label: 'Normal' },
   { value: 'semana', label: 'Esta semana' },
@@ -50,6 +66,9 @@ export default function Material() {
   const [filtro, setFiltro] = useState('pendiente'); // pendiente | todos
   const [uploading, setUploading] = useState(false);
   const [verFoto, setVerFoto] = useState(null);
+  const [estadoDlg, setEstadoDlg] = useState(null); // pedido al que se le cambia el estado
+  const [estadoSel, setEstadoSel] = useState('pendiente');
+  const [nota, setNota] = useState('');
 
   useEffect(() => { load(); }, []);
 
@@ -79,6 +98,22 @@ export default function Material() {
     } catch (err) {
       toast({ title: 'No se ha podido subir la foto', variant: 'destructive' });
     } finally { setUploading(false); }
+  }
+
+  function openEstado(it) {
+    setEstadoDlg(it);
+    setEstadoSel(STATUS_BADGE[it.status] ? it.status : 'pendiente');
+    setNota(it.nota_admin || '');
+  }
+
+  async function saveEstado() {
+    if (!estadoDlg) return;
+    try {
+      await call('setStatus', { id: estadoDlg.id, status: estadoSel, nota });
+      toast({ variant: 'success', title: 'Estado actualizado' });
+      setEstadoDlg(null);
+      load();
+    } catch (e) { toast({ title: 'Error al cambiar el estado', variant: 'destructive' }); }
   }
 
   function open(tipo) {
@@ -122,14 +157,14 @@ export default function Material() {
   const pedidos = useMemo(() => items.filter(i => i.tipo === 'pedido'), [items]);
   const recogidas = useMemo(() => items.filter(i => i.tipo === 'recogida'), [items]);
   // Los pendientes urgentes van primero (hoy, esta semana, normal); los entregados al final.
-  const pedidosVista = (filtro === 'pendiente' ? pedidos.filter(i => i.status === 'pendiente') : pedidos)
+  const pedidosVista = (filtro === 'pendiente' ? pedidos.filter(i => OPEN.includes(i.status)) : pedidos)
     .slice()
     .sort((a, b) => {
-      const ea = a.status === 'entregado' ? 1 : 0, eb = b.status === 'entregado' ? 1 : 0;
+      const ea = OPEN.includes(a.status) ? 0 : 1, eb = OPEN.includes(b.status) ? 0 : 1;
       if (ea !== eb) return ea - eb;
       return (URG_ORDER[a.urgencia] ?? 2) - (URG_ORDER[b.urgencia] ?? 2);
     });
-  const pendientes = pedidos.filter(i => i.status === 'pendiente').length;
+  const pendientes = pedidos.filter(i => OPEN.includes(i.status)).length;
 
   if (loading) {
     return <div className="flex items-center justify-center h-64"><div className="w-6 h-6 border-2 border-muted border-t-primary rounded-full animate-spin" /></div>;
@@ -187,11 +222,11 @@ export default function Material() {
                   </p>
                 </div>
                 <div className="shrink-0 flex flex-col items-end gap-1">
-                  {it.tipo === 'pedido' && it.status !== 'entregado' && it.urgencia === 'hoy' && <Badge cls="bg-red-500/20 text-red-400">URGENTE · HOY</Badge>}
-                  {it.tipo === 'pedido' && it.status !== 'entregado' && it.urgencia === 'semana' && <Badge cls="bg-orange-500/20 text-orange-400">Esta semana</Badge>}
-                  {it.tipo === 'pedido' && (it.status === 'entregado'
-                    ? <Badge cls="bg-emerald-500/15 text-emerald-400">Entregado</Badge>
-                    : <Badge cls="bg-yellow-500/15 text-yellow-400">Pendiente</Badge>)}
+                  {it.tipo === 'pedido' && OPEN.includes(it.status) && it.urgencia === 'hoy' && <Badge cls="bg-red-500/20 text-red-400">URGENTE · HOY</Badge>}
+                  {it.tipo === 'pedido' && OPEN.includes(it.status) && it.urgencia === 'semana' && <Badge cls="bg-orange-500/20 text-orange-400">Esta semana</Badge>}
+                  {it.tipo === 'pedido' && (STATUS_BADGE[it.status] || STATUS_BADGE.pendiente) && (
+                    <Badge cls={(STATUS_BADGE[it.status] || STATUS_BADGE.pendiente).cls}>{(STATUS_BADGE[it.status] || STATUS_BADGE.pendiente).label}</Badge>
+                  )}
                   {it.tipo === 'recogida' && (it.origen === 'tienda'
                     ? <Badge cls="bg-blue-500/15 text-blue-400"><Store size={12} className="mr-1" />{it.tienda_nombre || 'Tienda'}</Badge>
                     : <Badge cls="bg-purple-500/15 text-purple-400"><Warehouse size={12} className="mr-1" />Taller</Badge>)}
@@ -202,12 +237,18 @@ export default function Material() {
                   Entregado el {moment(it.entregado_fecha).format('DD/MM/YYYY HH:mm')}{it.entregado_por ? ` por ${it.entregado_por}` : ''}
                 </p>
               )}
+              {it.tipo === 'pedido' && it.nota_admin && (
+                <p className="text-sm mt-2 px-3 py-2 rounded-lg bg-secondary/60"><span className="text-muted-foreground">Nota: </span>{it.nota_admin}</p>
+              )}
               <div className="flex gap-2 mt-3 justify-end">
-                {isAdmin && it.tipo === 'pedido' && it.status === 'pendiente' && (
+                {isAdmin && it.tipo === 'pedido' && it.status !== 'entregado' && (
                   <Button size="sm" onClick={() => deliver(it.id)} className="gap-1"><Check size={16} /> Marcar entregado</Button>
                 )}
                 {isAdmin && it.tipo === 'pedido' && it.status === 'entregado' && (
                   <Button size="sm" variant="ghost" onClick={() => deliver(it.id, true)} className="gap-1 text-muted-foreground"><Undo2 size={16} /> Deshacer</Button>
+                )}
+                {isAdmin && it.tipo === 'pedido' && (
+                  <Button size="sm" variant="secondary" onClick={() => openEstado(it)}>Estado…</Button>
                 )}
                 {(isAdmin || it.status !== 'entregado') && (
                   <Button size="sm" variant="ghost" onClick={() => remove(it.id)} className="text-red-400 hover:bg-red-500/10"><Trash2 size={16} /></Button>
@@ -217,6 +258,20 @@ export default function Material() {
           ))}
         </div>
       )}
+
+      <Dialog open={!!estadoDlg} onOpenChange={(o) => !o && setEstadoDlg(null)}>
+        <DialogContent className="bg-card border-border max-w-md w-[calc(100vw-1.5rem)] p-4 sm:p-6">
+          <DialogHeader><DialogTitle>Estado del pedido</DialogTitle></DialogHeader>
+          {estadoDlg && <p className="text-sm text-muted-foreground">{estadoDlg.employee_name}: {estadoDlg.descripcion}</p>}
+          <div className="grid grid-cols-2 gap-2">
+            {ESTADOS.map(o => (
+              <Button key={o.value} type="button" variant={estadoSel === o.value ? 'default' : 'secondary'} onClick={() => setEstadoSel(o.value)}>{o.label}</Button>
+            ))}
+          </div>
+          <Textarea placeholder="Nota para el trabajador (opcional): ej. llega el viernes" value={nota} onChange={e => setNota(e.target.value)} className="bg-secondary border-border" />
+          <Button onClick={saveEstado} className="w-full h-11">Guardar</Button>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!verFoto} onOpenChange={(o) => !o && setVerFoto(null)}>
         <DialogContent className="bg-card border-border max-w-lg w-[calc(100vw-1.5rem)] p-2">
