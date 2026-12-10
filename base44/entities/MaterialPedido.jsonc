@@ -45,6 +45,10 @@
       "type": "string",
       "description": "Foto del material (opcional)"
     },
+    "nota_admin": {
+      "type": "string",
+      "description": "Nota del admin al cambiar el estado (opcional)"
+    },
     "urgencia": {
       "type": "string",
       "enum": [
@@ -64,7 +68,10 @@
       "enum": [
         "pendiente",
         "entregado",
-        "recogido"
+        "recogido",
+        "parcial",
+        "comprando",
+        "no_hay"
       ],
       "default": "pendiente"
     },
