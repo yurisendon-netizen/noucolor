@@ -1,0 +1,93 @@
+{
+  "name": "MaterialPedido",
+  "type": "object",
+  "properties": {
+    "employee_id": {
+      "type": "string"
+    },
+    "employee_name": {
+      "type": "string"
+    },
+    "tipo": {
+      "type": "string",
+      "enum": [
+        "pedido",
+        "recogida"
+      ],
+      "default": "pedido",
+      "description": "pedido = material solicitado al admin; recogida = material que el trabajador ha cogido del taller o de una tienda"
+    },
+    "descripcion": {
+      "type": "string",
+      "description": "Qu\u00e9 material"
+    },
+    "cantidad": {
+      "type": "string",
+      "description": "Cantidad en texto libre (3 botes, 2 cajas...)"
+    },
+    "obra": {
+      "type": "string"
+    },
+    "origen": {
+      "type": "string",
+      "enum": [
+        "",
+        "taller",
+        "tienda"
+      ],
+      "description": "Solo en recogidas: de d\u00f3nde se ha cogido"
+    },
+    "tienda_nombre": {
+      "type": "string",
+      "description": "Nombre de la tienda si origen = tienda"
+    },
+    "fecha": {
+      "type": "string",
+      "format": "date"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pendiente",
+        "entregado",
+        "recogido"
+      ],
+      "default": "pendiente"
+    },
+    "entregado_por": {
+      "type": "string"
+    },
+    "entregado_fecha": {
+      "type": "string",
+      "description": "ISO del momento en que se marc\u00f3 entregado"
+    }
+  },
+  "required": [
+    "employee_id",
+    "employee_name",
+    "tipo",
+    "descripcion"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}
