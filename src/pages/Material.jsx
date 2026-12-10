@@ -10,7 +10,13 @@ import useEmployeeProfile from '@/hooks/useEmployeeProfile';
 import PageHeader from '@/components/shared/PageHeader';
 import moment from 'moment';
 
-const EMPTY = { descripcion: '', cantidad: '', obra: '', origen: 'taller', tiendaNombre: '' };
+const EMPTY = { descripcion: '', cantidad: '', obra: '', origen: 'taller', tiendaNombre: '', urgencia: 'normal' };
+const URG_ORDER = { hoy: 0, semana: 1, normal: 2 };
+const URG_OPTS = [
+  { value: 'normal', label: 'Normal' },
+  { value: 'semana', label: 'Esta semana' },
+  { value: 'hoy', label: 'Hoy' },
+];
 
 function Badge({ children, cls }) {
   return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${cls}`}>{children}</span>;
@@ -83,7 +89,14 @@ export default function Material() {
 
   const pedidos = useMemo(() => items.filter(i => i.tipo === 'pedido'), [items]);
   const recogidas = useMemo(() => items.filter(i => i.tipo === 'recogida'), [items]);
-  const pedidosVista = filtro === 'pendiente' ? pedidos.filter(i => i.status === 'pendiente') : pedidos;
+  // Los pendientes urgentes van primero (hoy, esta semana, normal); los entregados al final.
+  const pedidosVista = (filtro === 'pendiente' ? pedidos.filter(i => i.status === 'pendiente') : pedidos)
+    .slice()
+    .sort((a, b) => {
+      const ea = a.status === 'entregado' ? 1 : 0, eb = b.status === 'entregado' ? 1 : 0;
+      if (ea !== eb) return ea - eb;
+      return (URG_ORDER[a.urgencia] ?? 2) - (URG_ORDER[b.urgencia] ?? 2);
+    });
   const pendientes = pedidos.filter(i => i.status === 'pendiente').length;
 
   if (loading) {
@@ -136,7 +149,9 @@ export default function Material() {
                     {it.obra ? ` · ${it.obra}` : ''}
                   </p>
                 </div>
-                <div className="shrink-0">
+                <div className="shrink-0 flex flex-col items-end gap-1">
+                  {it.tipo === 'pedido' && it.status !== 'entregado' && it.urgencia === 'hoy' && <Badge cls="bg-red-500/20 text-red-400">URGENTE · HOY</Badge>}
+                  {it.tipo === 'pedido' && it.status !== 'entregado' && it.urgencia === 'semana' && <Badge cls="bg-orange-500/20 text-orange-400">Esta semana</Badge>}
                   {it.tipo === 'pedido' && (it.status === 'entregado'
                     ? <Badge cls="bg-emerald-500/15 text-emerald-400">Entregado</Badge>
                     : <Badge cls="bg-yellow-500/15 text-yellow-400">Pendiente</Badge>)}
@@ -184,6 +199,19 @@ export default function Material() {
             )}
             {dialog === 'recogida' && form.origen === 'tienda' && (
               <Input placeholder="¿En qué tienda?" value={form.tiendaNombre} onChange={e => setForm({ ...form, tiendaNombre: e.target.value })} className="bg-secondary border-border" />
+            )}
+            {dialog === 'pedido' && (
+              <div>
+                <p className="text-sm font-medium mb-2">¿Cuándo lo necesitas?</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {URG_OPTS.map(o => (
+                    <Button key={o.value} type="button" variant={form.urgencia === o.value ? 'default' : 'secondary'} onClick={() => setForm({ ...form, urgencia: o.value })}
+                      className={form.urgencia === o.value && o.value === 'hoy' ? 'bg-red-600 hover:bg-red-600/90 text-white' : ''}>
+                      {o.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
             )}
             <Textarea
               placeholder={dialog === 'pedido' ? '¿Qué material necesitas?' : '¿Qué material has cogido?'}
