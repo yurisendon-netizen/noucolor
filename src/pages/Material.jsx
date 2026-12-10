@@ -207,6 +207,22 @@ export default function Material() {
   // Obras usadas hasta ahora (para filtrar y para autocompletar al escribir).
   const obras = useMemo(() => [...new Set(items.map(i => (i.obra || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [items]);
 
+  // Materiales frecuentes: lo que más se ha pedido/recogido, con la última cantidad usada.
+  // Si aún hay poco historial, se completa con material típico de pintura.
+  const frecuentes = useMemo(() => {
+    const mapa = {};
+    items.slice().sort((a, b) => String(a.created_date || '').localeCompare(String(b.created_date || ''))).forEach(i => {
+      const d = (i.descripcion || '').trim();
+      if (!d || d.length > 60) return;
+      const k = d.toLowerCase();
+      mapa[k] = { descripcion: d, cantidad: (i.cantidad || '').trim(), n: (mapa[k]?.n || 0) + 1 };
+    });
+    const lista = Object.values(mapa).sort((a, b) => b.n - a.n).slice(0, 8);
+    const base = ['Cinta de carrocero', 'Plástico protector', 'Masilla', 'Lija', 'Rodillo', 'Brocha'];
+    base.forEach(b => { if (lista.length < 8 && !lista.some(x => x.descripcion.toLowerCase() === b.toLowerCase())) lista.push({ descripcion: b, cantidad: '', n: 0 }); });
+    return lista;
+  }, [items]);
+
   if (loading) {
     return <div className="flex items-center justify-center h-64"><div className="w-6 h-6 border-2 border-muted border-t-primary rounded-full animate-spin" /></div>;
   }
@@ -415,6 +431,19 @@ export default function Material() {
                 </Button>
               )}
             </div>
+            {dialog === 'pedido' && frecuentes.length > 0 && (
+              <div>
+                <p className="text-sm font-medium mb-2">Material frecuente</p>
+                <div className="flex flex-wrap gap-2">
+                  {frecuentes.map(f => (
+                    <Button key={f.descripcion} type="button" size="sm" variant="secondary" className="h-8"
+                      onClick={() => setForm(prev => ({ ...prev, descripcion: f.descripcion, cantidad: prev.cantidad || f.cantidad }))}>
+                      {f.descripcion}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
             <Textarea
               placeholder={dialog === 'pedido' ? '¿Qué material necesitas?' : '¿Qué material has cogido?'}
               value={form.descripcion}
