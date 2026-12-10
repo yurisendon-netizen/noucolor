@@ -45,6 +45,14 @@
       "type": "string",
       "description": "Foto del material (opcional)"
     },
+    "importe": {
+      "type": "number",
+      "description": "Solo en recogidas de tienda: importe pagado en euros (opcional)"
+    },
+    "ticket_url": {
+      "type": "string",
+      "description": "Solo en recogidas de tienda: foto del ticket (opcional)"
+    },
     "nota_admin": {
       "type": "string",
       "description": "Nota del admin al cambiar el estado (opcional)"
