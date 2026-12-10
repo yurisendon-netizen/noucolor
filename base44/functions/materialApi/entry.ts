@@ -1,5 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.38';
 import { verifySession } from '../../shared/employeeAuth.ts';
+import { notifyAdminsPush } from '../../shared/cronMonitor.ts';
 
 // Material: los trabajadores piden material y apuntan lo que recogen (taller / tienda).
 // Cada trabajador solo ve lo suyo; los admins ven y gestionan todo.
@@ -49,6 +50,16 @@ Deno.serve(async (req) => {
           if (origen === 'tienda') rec.tienda_nombre = clean(body.tiendaNombre, 200);
         }
         const created = await M.create(rec);
+        // Aviso a los admins cuando un trabajador pide material (no por recogidas).
+        if (tipo === 'pedido' && !isAdmin) {
+          try {
+            const cant = rec.cantidad ? ` (${rec.cantidad})` : '';
+            const obra = rec.obra ? ` · ${rec.obra}` : '';
+            await notifyAdminsPush(base44, '📦 Pedido de material',
+              `${employee.full_name} pide: ${rec.descripcion.slice(0, 120)}${cant}${obra}`,
+              { target_url: '/material' });
+          } catch (e) { console.error('push material', e?.message); }
+        }
         return Response.json({ success: true, item: created });
       }
 
