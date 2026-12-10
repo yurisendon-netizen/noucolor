@@ -98,9 +98,10 @@ function computeEntryHours(dateStr, clockInIso, clockOutIso, flexible = false) {
   const endRegular = outD < sixteen ? outD : sixteen;
   let regular = (endRegular.getTime() - inD.getTime()) / 3600000;
   regular = parseFloat(Math.min(Math.max(regular, 0), 8).toFixed(2));
-  // Jornada completa: si sale a las 16:00 o después, la jornada cuenta SIEMPRE 8 h
-  // (aunque haya entrado tarde). Solo una salida antes de las 16:00 cuenta menos.
-  if (outD >= sixteen) regular = 8;
+  // Jornada completa: la jornada cuenta SIEMPRE 8 h (se paga entera), aunque haya entrado
+  // tarde o salido antes de las 16:00. Las horas de entrada y salida siguen siendo las reales.
+  // Solo un fichaje de menos de 1 h (suele ser un error) conserva sus horas reales para que lo revise un admin.
+  if (outD >= sixteen || (outD.getTime() - inD.getTime()) >= 3600000) regular = 8;
   const after = Math.max(0, (outD.getTime() - Math.max(sixteen.getTime(), inD.getTime())) / 3600000);
   const overtime = Math.floor(after / OVERTIME_STEP_H + 1e-9) * OVERTIME_STEP_H;
   void overtime; // Las horas extra ya no se calculan solas por la hora de salida: las crea un admin.
