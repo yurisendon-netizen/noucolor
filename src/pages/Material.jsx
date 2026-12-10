@@ -11,7 +11,7 @@ import useEmployeeProfile from '@/hooks/useEmployeeProfile';
 import PageHeader from '@/components/shared/PageHeader';
 import moment from 'moment';
 
-const EMPTY = { descripcion: '', cantidad: '', obra: '', origen: 'taller', tiendaNombre: '', urgencia: 'normal', fotoUrl: '', importe: '', ticketUrl: '' };
+const EMPTY = { descripcion: '', cantidad: '', obra: '', origen: 'taller', tiendaNombre: '', urgencia: 'normal', fotoUrl: '', importe: '', ticketUrl: '', paraCuando: '' };
 
 // Reduce la foto (máx. 1280 px, JPEG) para que suba rápido con datos móviles.
 async function compressImage(file, max = 1280, quality = 0.8) {
@@ -51,7 +51,7 @@ function compraTexto(grupos) {
     t += `\n📍 ${g.obra}\n`;
     g.items.forEach(i => {
       const urg = i.urgencia === 'hoy' ? ' 🚨 HOY' : i.urgencia === 'semana' ? ' ⏰ esta semana' : '';
-      t += `- ${i.descripcion}${i.cantidad ? ` (${i.cantidad})` : ''} — ${i.employee_name}${urg}\n`;
+      t += `- ${i.descripcion}${i.cantidad ? ` (${i.cantidad})` : ''} — ${i.employee_name}${urg}${i.para_cuando ? ` (para: ${i.para_cuando})` : ''}\n`;
     });
   });
   return t.trim();
@@ -67,8 +67,8 @@ function fechaTxt(it) {
 function exportTabla(lista, tab) {
   if (tab === 'pedidos') {
     return {
-      cab: ['Fecha', 'Trabajador', 'Material', 'Cantidad', 'Obra', 'Urgencia', 'Estado', 'Nota', 'Entregado por'],
-      filas: lista.map(i => [fechaTxt(i), i.employee_name || '', i.descripcion || '', i.cantidad || '', i.obra || '', URG_TXT[i.urgencia] || 'Normal', ESTADO_TXT[i.status] || i.status || '', i.nota_admin || '', i.entregado_por || '']),
+      cab: ['Fecha', 'Trabajador', 'Material', 'Cantidad', 'Obra', 'Urgencia', 'Para cuándo', 'Estado', 'Nota', 'Entregado por'],
+      filas: lista.map(i => [fechaTxt(i), i.employee_name || '', i.descripcion || '', i.cantidad || '', i.obra || '', URG_TXT[i.urgencia] || 'Normal', i.para_cuando || '', ESTADO_TXT[i.status] || i.status || '', i.nota_admin || '', i.entregado_por || '']),
     };
   }
   return {
@@ -140,6 +140,7 @@ export default function Material() {
   const [estadoDlg, setEstadoDlg] = useState(null); // pedido al que se le cambia el estado
   const [estadoSel, setEstadoSel] = useState('pendiente');
   const [nota, setNota] = useState('');
+  const [albaran, setAlbaran] = useState('');
   const [compraOpen, setCompraOpen] = useState(false);
   const [obraFiltro, setObraFiltro] = useState('');
 
@@ -176,7 +177,8 @@ export default function Material() {
     try {
       const small = await compressImage(file);
       const res = await base44.integrations.Core.UploadFile({ file: small });
-      setForm(f => ({ ...f, [campo]: res.file_url }));
+      if (campo === 'albaran') setAlbaran(res.file_url);
+      else setForm(f => ({ ...f, [campo]: res.file_url }));
     } catch (err) {
       toast({ title: 'No se ha podido subir la foto', variant: 'destructive' });
     } finally { setUploading(false); }
@@ -186,12 +188,13 @@ export default function Material() {
     setEstadoDlg(it);
     setEstadoSel(STATUS_BADGE[it.status] ? it.status : 'pendiente');
     setNota(it.nota_admin || '');
+    setAlbaran(it.albaran_url || '');
   }
 
   async function saveEstado() {
     if (!estadoDlg) return;
     try {
-      await call('setStatus', { id: estadoDlg.id, status: estadoSel, nota });
+      await call('setStatus', { id: estadoDlg.id, status: estadoSel, nota, albaranUrl: albaran });
       toast({ variant: 'success', title: 'Estado actualizado' });
       setEstadoDlg(null);
       load();
@@ -363,6 +366,12 @@ export default function Material() {
                   Entregado el {moment(it.entregado_fecha).format('DD/MM/YYYY HH:mm')}{it.entregado_por ? ` por ${it.entregado_por}` : ''}
                 </p>
               )}
+              {it.tipo === 'pedido' && it.para_cuando && (
+                <p className="text-sm mt-2">🕒 Para: <span className="font-medium">{it.para_cuando}</span></p>
+              )}
+              {it.tipo === 'pedido' && it.albaran_url && (
+                <button type="button" onClick={() => setVerFoto(it.albaran_url)} className="text-sm underline text-muted-foreground mt-2 block">🧾 Ver albarán</button>
+              )}
               {it.tipo === 'recogida' && (it.importe > 0 || it.ticket_url) && (
                 <div className="flex items-center gap-3 mt-2">
                   {it.importe > 0 && <span className="text-sm font-semibold">💶 {Number(it.importe).toFixed(2).replace('.', ',')} €</span>}
@@ -400,6 +409,20 @@ export default function Material() {
               <Button key={o.value} type="button" variant={estadoSel === o.value ? 'default' : 'secondary'} onClick={() => setEstadoSel(o.value)}>{o.label}</Button>
             ))}
           </div>
+          <div>
+            <p className="text-xs text-muted-foreground mb-2">🧾 El albarán sirve para dejar constancia de lo que se ha comprado o recogido.</p>
+            <input id="material-albaran" type="file" accept="image/*" capture="environment" onChange={(e) => handleFoto(e, 'albaran')} className="hidden" />
+            {albaran ? (
+              <div className="flex items-center gap-3">
+                <img src={albaran} alt="Albarán" className="h-20 w-20 object-cover rounded-lg border border-border" />
+                <Button type="button" variant="ghost" size="sm" onClick={() => setAlbaran('')} className="text-red-400"><X size={16} className="mr-1" /> Quitar albarán</Button>
+              </div>
+            ) : (
+              <Button type="button" variant="secondary" disabled={uploading} onClick={() => document.getElementById('material-albaran')?.click()} className="w-full gap-2">
+                <Camera size={18} /> {uploading ? 'Subiendo...' : 'Foto del albarán (opcional)'}
+              </Button>
+            )}
+          </div>
           <Textarea placeholder="Nota para el trabajador (opcional): ej. llega el viernes" value={nota} onChange={e => setNota(e.target.value)} className="bg-secondary border-border" />
           <Button onClick={saveEstado} className="w-full h-11">Guardar</Button>
         </DialogContent>
@@ -424,6 +447,7 @@ export default function Material() {
                         <li key={i.id} className="flex flex-wrap items-center gap-x-2">
                           <span>• {i.descripcion}{i.cantidad ? ` (${i.cantidad})` : ''}</span>
                           <span className="text-muted-foreground">— {i.employee_name}</span>
+                          {i.para_cuando && <span className="text-muted-foreground">· {i.para_cuando}</span>}
                           {i.urgencia === 'hoy' && <Badge cls="bg-red-500/20 text-red-400">HOY</Badge>}
                           {i.urgencia === 'semana' && <Badge cls="bg-orange-500/20 text-orange-400">Esta semana</Badge>}
                           {i.status !== 'pendiente' && STATUS_BADGE[i.status] && <Badge cls={STATUS_BADGE[i.status].cls}>{STATUS_BADGE[i.status].label}</Badge>}
@@ -469,6 +493,7 @@ export default function Material() {
               <div className="space-y-3">
                 <Input placeholder="¿En qué tienda?" value={form.tiendaNombre} onChange={e => setForm({ ...form, tiendaNombre: e.target.value })} className="bg-secondary border-border" />
                 <Input type="text" inputMode="decimal" placeholder="Importe pagado en € (opcional)" value={form.importe} onChange={e => setForm({ ...form, importe: e.target.value })} className="bg-secondary border-border" />
+                <p className="text-xs text-muted-foreground">🧾 La foto del ticket sirve para justificar el gasto y que se pueda comprobar el importe.</p>
                 <input id="material-ticket" type="file" accept="image/*" capture="environment" onChange={(e) => handleFoto(e, 'ticketUrl')} className="hidden" />
                 {form.ticketUrl ? (
                   <div className="flex items-center gap-3">
@@ -493,9 +518,11 @@ export default function Material() {
                     </Button>
                   ))}
                 </div>
+                <Input placeholder="O escribe para cuándo (ej. viernes a primera hora)" maxLength={120} value={form.paraCuando} onChange={e => setForm({ ...form, paraCuando: e.target.value })} className="mt-2 bg-secondary border-border" />
               </div>
             )}
             <div>
+              <p className="text-xs text-muted-foreground mb-2">📷 {dialog === 'pedido' ? 'La foto del material sirve para saber exactamente qué hay que comprar (marca, color, medida) y no equivocarse.' : 'La foto sirve para dejar constancia de qué material has cogido.'}</p>
               <input id="material-foto" type="file" accept="image/*" capture="environment" onChange={handleFoto} className="hidden" />
               {form.fotoUrl ? (
                 <div className="flex items-center gap-3">
