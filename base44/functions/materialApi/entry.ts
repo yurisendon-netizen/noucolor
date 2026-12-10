@@ -83,6 +83,28 @@ Deno.serve(async (req) => {
         return Response.json({ success: true });
       }
 
+      case 'setStatus': {
+        if (!isAdmin) return Response.json({ error: 'Solo administradores' }, { status: 403 });
+        const status = String(body.status || '');
+        if (!['pendiente', 'parcial', 'comprando', 'no_hay', 'entregado'].includes(status)) {
+          return Response.json({ success: false, error: 'Estado no válido' }, { status: 400 });
+        }
+        const found = await M.filter({ id: String(body.id || '') });
+        const it = found[0];
+        if (!it) return Response.json({ success: false, error: 'No encontrado' }, { status: 404 });
+        if (it.tipo !== 'pedido') return Response.json({ success: false, error: 'Solo los pedidos tienen estado.' }, { status: 400 });
+        const patch: any = { status, nota_admin: clean(body.nota, 300) };
+        if (status === 'entregado') {
+          patch.entregado_por = employee.full_name;
+          patch.entregado_fecha = new Date().toISOString();
+        } else {
+          patch.entregado_por = '';
+          patch.entregado_fecha = '';
+        }
+        await M.update(it.id, patch);
+        return Response.json({ success: true });
+      }
+
       case 'remove': {
         const found = await M.filter({ id: String(body.id || '') });
         const it = found[0];
