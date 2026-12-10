@@ -44,6 +44,8 @@ Deno.serve(async (req) => {
           fecha: todayAndorra(),
           status: tipo === 'recogida' ? 'recogido' : 'pendiente',
         };
+        const foto = clean(body.fotoUrl, 1000);
+        if (/^https:\/\//i.test(foto)) rec.foto_url = foto;
         if (tipo === 'pedido') {
           rec.urgencia = ['hoy', 'semana'].includes(body.urgencia) ? body.urgencia : 'normal';
         }
