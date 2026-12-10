@@ -70,6 +70,7 @@ Deno.serve(async (req) => {
         if (/^https:\/\//i.test(foto)) rec.foto_url = foto;
         if (tipo === 'pedido') {
           rec.urgencia = ['hoy', 'semana'].includes(body.urgencia) ? body.urgencia : 'normal';
+          rec.para_cuando = clean(body.paraCuando, 120);
         }
         if (tipo === 'recogida') {
           const origen = body.origen === 'tienda' ? 'tienda' : 'taller';
@@ -88,9 +89,10 @@ Deno.serve(async (req) => {
           try {
             const cant = rec.cantidad ? ` (${rec.cantidad})` : '';
             const obra = rec.obra ? ` · ${rec.obra}` : '';
+            const cuando = rec.para_cuando ? ` · para: ${rec.para_cuando}` : '';
             const titulo = rec.urgencia === 'hoy' ? '🚨 Pedido URGENTE (hoy)' : rec.urgencia === 'semana' ? '⏰ Pedido de material (esta semana)' : '📦 Pedido de material';
             await notifyAdminsPush(base44, titulo,
-              `${employee.full_name} pide: ${rec.descripcion.slice(0, 120)}${cant}${obra}`,
+              `${employee.full_name} pide: ${rec.descripcion.slice(0, 120)}${cant}${obra}${cuando}`,
               { target_url: '/material' });
           } catch (e) { console.error('push material', e?.message); }
         }
