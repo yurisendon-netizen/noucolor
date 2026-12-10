@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { authInvoke } from '@/lib/authInvoke';
-import { Plus, Check, Undo2, Trash2, Package, Store, Warehouse, Camera, X, ShoppingCart, Copy, Share2 } from 'lucide-react';
+import { Plus, Check, Undo2, Trash2, Package, Store, Warehouse, Camera, X, ShoppingCart, Copy, Share2, FileSpreadsheet, FileText } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -55,6 +55,49 @@ function compraTexto(grupos) {
     });
   });
   return t.trim();
+}
+// ---- Exportar (Excel/CSV y PDF) lo que se está viendo ----
+const ESTADO_TXT = { pendiente: 'Pendiente', parcial: 'Entrega parcial', comprando: 'Lo compro', no_hay: 'No hay', entregado: 'Entregado', recogido: 'Recogido' };
+const URG_TXT = { hoy: 'Hoy', semana: 'Esta semana', normal: 'Normal' };
+function fechaTxt(it) {
+  const d = String(it.fecha || it.created_date || '').slice(0, 10);
+  const [y, m, dd] = d.split('-');
+  return y && m && dd ? `${dd}/${m}/${y}` : d;
+}
+function exportTabla(lista, tab) {
+  if (tab === 'pedidos') {
+    return {
+      cab: ['Fecha', 'Trabajador', 'Material', 'Cantidad', 'Obra', 'Urgencia', 'Estado', 'Nota', 'Entregado por'],
+      filas: lista.map(i => [fechaTxt(i), i.employee_name || '', i.descripcion || '', i.cantidad || '', i.obra || '', URG_TXT[i.urgencia] || 'Normal', ESTADO_TXT[i.status] || i.status || '', i.nota_admin || '', i.entregado_por || '']),
+    };
+  }
+  return {
+    cab: ['Fecha', 'Trabajador', 'Material', 'Cantidad', 'Obra', 'Origen', 'Tienda', 'Importe (€)', 'Ticket'],
+    filas: lista.map(i => [fechaTxt(i), i.employee_name || '', i.descripcion || '', i.cantidad || '', i.obra || '', i.origen === 'tienda' ? 'Tienda' : 'Taller', i.tienda_nombre || '', i.importe > 0 ? Number(i.importe).toFixed(2).replace('.', ',') : '', i.ticket_url || '']),
+  };
+}
+function descargarCsv(lista, tab, obra) {
+  const { cab, filas } = exportTabla(lista, tab);
+  const esc = v => `"${String(v).replace(/"/g, '""')}"`;
+  const csv = '﻿' + [cab, ...filas].map(r => r.map(esc).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `material-${tab}${obra ? '-' + obra.replace(/[^\w]+/g, '_') : ''}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function imprimirPdf(lista, tab, obra) {
+  const t = exportTabla(lista, tab);
+  const drop = t.cab.indexOf('Ticket'); // la URL del ticket no aporta en papel
+  const cab = t.cab.filter((_, i) => i !== drop);
+  const filas = t.filas.map(r => r.filter((_, i) => i !== drop));
+  const h = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const total = tab === 'recogidas' ? lista.reduce((s, i) => s + (Number(i.importe) || 0), 0) : 0;
+  const w = window.open('', '_blank');
+  if (!w) return false;
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Material</title><style>body{font-family:Arial,sans-serif;margin:24px;color:#111}h1{font-size:20px;margin:0}.sub{color:#666;font-size:12px;margin:4px 0 16px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top}th{background:#eee}.tot{margin-top:14px;font-weight:bold}</style></head><body><h1>Material · ${tab === 'pedidos' ? 'Pedidos' : 'Recogidas'}${obra ? ' · ' + h(obra) : ''}</h1><p class="sub">${new Date().toLocaleDateString('es-ES')} · ${lista.length} registros</p><table><thead><tr>${cab.map(c => `<th>${h(c)}</th>`).join('')}</tr></thead><tbody>${filas.map(r => `<tr>${r.map(c => `<td>${h(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>${total > 0 ? `<p class="tot">Total gastado en tienda: ${total.toFixed(2).replace('.', ',')} €</p>` : ''}<script>window.onload=function(){window.print()}<\/script></body></html>`);
+  w.document.close();
+  return true;
 }
 // Estados de un pedido: abiertos = todavía hay que atenderlos.
 const OPEN = ['pendiente', 'parcial', 'comprando'];
@@ -265,6 +308,13 @@ export default function Material() {
             {obras.map(o => <option key={o} value={o}>{o}</option>)}
           </select>
           {obraFiltro && <Button variant="ghost" size="sm" onClick={() => setObraFiltro('')}><X size={16} className="mr-1" /> Quitar</Button>}
+        </div>
+      )}
+
+      {isAdmin && lista.length > 0 && (
+        <div className="flex gap-2 mb-3 justify-end">
+          <Button variant="secondary" size="sm" className="gap-2" onClick={() => descargarCsv(lista, tab, obraFiltro)}><FileSpreadsheet size={16} /> Excel</Button>
+          <Button variant="secondary" size="sm" className="gap-2" onClick={() => { if (!imprimirPdf(lista, tab, obraFiltro)) toast({ title: 'El navegador ha bloqueado la ventana', variant: 'destructive' }); }}><FileText size={16} /> PDF</Button>
         </div>
       )}
 
