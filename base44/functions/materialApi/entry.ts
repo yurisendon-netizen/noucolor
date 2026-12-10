@@ -1,6 +1,7 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.38';
 import { verifySession } from '../../shared/employeeAuth.ts';
 import { notifyAdminsPush } from '../../shared/cronMonitor.ts';
+import { sendOneSignalPush } from '../../shared/onesignalPush.ts';
 
 // Material: los trabajadores piden material y apuntan lo que recogen (taller / tienda).
 // Cada trabajador solo ve lo suyo; los admins ven y gestionan todo.
@@ -10,6 +11,27 @@ function todayAndorra() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Andorra', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 const clean = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+
+// Avisa al trabajador cuando el admin cambia el estado de su pedido.
+async function avisarTrabajador(it, status, nota, adminId) {
+  try {
+    if (!it.employee_id || it.employee_id === adminId || status === 'pendiente') return;
+    const que = String(it.descripcion || '').slice(0, 80);
+    const [heading, texto] = ({
+      entregado: ['✅ Material entregado', `Te han entregado: ${que}`],
+      parcial: ['📦 Entrega parcial', `Te han entregado una parte de: ${que}`],
+      comprando: ['🛒 Lo van a comprar', `Van a comprar: ${que}`],
+      no_hay: ['❌ No hay material', `No hay: ${que}`],
+    } as any)[status] || [];
+    if (!heading) return;
+    await sendOneSignalPush({
+      externalUserIds: [it.employee_id],
+      heading,
+      content: nota ? `${texto} · ${nota}` : texto,
+      data: { target_url: '/material' },
+    });
+  } catch (e) { console.error('push trabajador', e?.message); }
+}
 
 Deno.serve(async (req) => {
   try {
@@ -80,6 +102,7 @@ Deno.serve(async (req) => {
           ? { status: 'entregado', entregado_por: employee.full_name, entregado_fecha: new Date().toISOString() }
           : { status: 'pendiente', entregado_por: '', entregado_fecha: '' };
         await M.update(it.id, patch);
+        if (operation === 'deliver') await avisarTrabajador(it, 'entregado', '', employee.id);
         return Response.json({ success: true });
       }
 
@@ -102,6 +125,7 @@ Deno.serve(async (req) => {
           patch.entregado_fecha = '';
         }
         await M.update(it.id, patch);
+        await avisarTrabajador(it, status, patch.nota_admin, employee.id);
         return Response.json({ success: true });
       }
 
