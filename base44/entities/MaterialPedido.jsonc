@@ -41,6 +41,16 @@
       "type": "string",
       "description": "Nombre de la tienda si origen = tienda"
     },
+    "urgencia": {
+      "type": "string",
+      "enum": [
+        "normal",
+        "semana",
+        "hoy"
+      ],
+      "default": "normal",
+      "description": "Solo en pedidos: cu\u00e1ndo se necesita"
+    },
     "fecha": {
       "type": "string",
       "format": "date"
