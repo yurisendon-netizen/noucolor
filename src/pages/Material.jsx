@@ -142,7 +142,7 @@ export default function Material() {
   const [nota, setNota] = useState('');
   const [albaran, setAlbaran] = useState('');
   const [compraOpen, setCompraOpen] = useState(false);
-  const [obraFiltro, setObraFiltro] = useState('');
+  const [obraSel, setObraFiltro] = useState('');
 
   useEffect(() => { load(); }, []);
 
@@ -250,8 +250,8 @@ export default function Material() {
       return (URG_ORDER[a.urgencia] ?? 2) - (URG_ORDER[b.urgencia] ?? 2);
     });
   const pendientes = pedidos.filter(i => OPEN.includes(i.status)).length;
-  // Obras usadas hasta ahora (para filtrar y para autocompletar al escribir).
-  const obras = useMemo(() => [...new Set(items.map(i => (i.obra || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [items]);
+  // Sugerencias al escribir la obra: solo obras con algún pedido todavía abierto (las entregadas dejan de salir).
+  const obras = useMemo(() => [...new Set(items.filter(i => i.tipo === 'pedido' && OPEN.includes(i.status)).map(i => (i.obra || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [items]);
 
   // Materiales frecuentes: lo que más se ha pedido/recogido, con la última cantidad usada.
   // Si aún hay poco historial, se completa con material típico de pintura.
@@ -274,6 +274,9 @@ export default function Material() {
   }
 
   const listaBase = tab === 'pedidos' ? pedidosVista : recogidas;
+  // El filtro solo ofrece las obras de lo que se está viendo en esta pestaña.
+  const obrasFiltro = [...new Set(listaBase.map(i => (i.obra || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const obraFiltro = obrasFiltro.includes(obraSel) ? obraSel : '';
   const lista = obraFiltro ? listaBase.filter(i => (i.obra || '').trim() === obraFiltro) : listaBase;
 
   return (
@@ -304,11 +307,11 @@ export default function Material() {
         )}
       </div>
 
-      {obras.length > 0 && (
+      {obrasFiltro.length > 0 && (
         <div className="flex items-center gap-2 mb-4">
           <select value={obraFiltro} onChange={e => setObraFiltro(e.target.value)} className="h-10 flex-1 rounded-md border border-border bg-secondary px-3 text-sm">
             <option value="">Todas las obras</option>
-            {obras.map(o => <option key={o} value={o}>{o}</option>)}
+            {obrasFiltro.map(o => <option key={o} value={o}>{o}</option>)}
           </select>
           {obraFiltro && <Button variant="ghost" size="sm" onClick={() => setObraFiltro('')}><X size={16} className="mr-1" /> Quitar</Button>}
         </div>
