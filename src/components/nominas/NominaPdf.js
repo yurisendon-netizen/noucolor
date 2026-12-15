@@ -32,7 +32,8 @@ function totalBar(doc, { y, label, value, color = [120, 120, 120], h = 9, size =
 // recalcula, así el neto del PDF es siempre el mismo que el de la app.
 // Nóminas calc_version 2 (Llei 31/2018 art. 71 i 77.3): las horas extra van en
 // bruto y cotizan a la CASS; se adjunta el compte d'hores del mes (art. 59.2).
-export async function generateNominaPdf(payroll) {
+// download=false devuelve { blob, name } en vez de descargar (para el zip de varias nóminas).
+export async function generateNominaPdf(payroll, { download = true } = {}) {
   const { doc, pageHeight, margin } = await createDoc();
   const periodLabel = `${MESOS[(payroll.period_month || 1) - 1]} ${payroll.period_year}`;
   let y = await addHeader(doc, { title: 'Butlletí de Salari', subtitle: periodLabel });
@@ -216,5 +217,7 @@ export async function generateNominaPdf(payroll) {
   }
 
   addFooters(doc);
-  doc.save(`Nomina_${(payroll.employee_name || 'treballador').replace(/\s/g, '_')}_${MONTHS[(payroll.period_month || 1) - 1]}_${payroll.period_year}.pdf`);
+  const fileName = `Nomina_${(payroll.employee_name || 'treballador').replace(/\s/g, '_')}_${MONTHS[(payroll.period_month || 1) - 1]}_${payroll.period_year}.pdf`;
+  if (!download) return { blob: doc.output('blob'), name: fileName };
+  doc.save(fileName);
 }
