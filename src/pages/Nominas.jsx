@@ -13,6 +13,7 @@ import PageHeader from '@/components/shared/PageHeader';
 import DataTable from '@/components/shared/DataTable';
 import StatusBadge from '@/components/shared/StatusBadge';
 import { generateNominaPdf } from '@/components/nominas/NominaPdf';
+import { descargarCarpetaZip, fechaHoyTxt } from '@/lib/zipDownload';
 import { computePayroll, checkPayroll, checkLimits, overtimeByDay, r2 } from '@/components/nominas/payrollCalc';
 import { buildRegistro } from '@/components/registro/registroUtils';
 
@@ -37,6 +38,8 @@ export default function Nominas() {
   const [calcSummary, setCalcSummary] = useState(null);
   const [calculating, setCalculating] = useState(false);
   const [signPayroll, setSignPayroll] = useState(null);
+  const [selNom, setSelNom] = useState([]);
+  const [zipping, setZipping] = useState(false);
   const [disputePayroll, setDisputePayroll] = useState(null);
   const [disputeText, setDisputeText] = useState('');
   const [resolvePayroll, setResolvePayroll] = useState(null);
@@ -187,11 +190,26 @@ export default function Nominas() {
     }
   }
 
+  // Descarga las seleccionadas (o todas las filtradas si no hay ninguna) en una sola carpeta .zip
   async function downloadAll() {
-    for (const p of filteredPayrolls) {
-      await generateNominaPdf(p);
+    const lista = selNom.length > 0 ? payrolls.filter(p => selNom.includes(p.id)) : filteredPayrolls;
+    if (lista.length === 0) return;
+    setZipping(true);
+    try {
+      const archivos = [];
+      for (const p of lista) {
+        const r = await generateNominaPdf(p, { download: false });
+        archivos.push({ nombre: r.name, blob: r.blob });
+      }
+      await descargarCarpetaZip(archivos, `Nominas_${fechaHoyTxt()}`);
+      toast({ variant: 'success', title: `${archivos.length} nómina${archivos.length === 1 ? '' : 's'} descargada${archivos.length === 1 ? '' : 's'} en una carpeta` });
+      setSelNom([]);
+    } catch (e) {
+      console.error(e);
+      toast({ title: 'Error al preparar la descarga', variant: 'destructive' });
+    } finally {
+      setZipping(false);
     }
-    toast({ variant: 'success', title: `${filteredPayrolls.length} nóminas descargadas` });
   }
 
   async function handleDelete(payroll) {
@@ -289,8 +307,8 @@ export default function Nominas() {
           isAdmin ? (
             <div className="flex gap-2">
               {payrolls.length > 0 && (
-                <Button variant="outline" onClick={downloadAll} className="gap-2 border-border">
-                  <Download size={18} /> Descargar Todas
+                <Button variant="outline" onClick={downloadAll} disabled={zipping} className="gap-2 border-border">
+                  <Download size={18} /> {zipping ? 'Preparando…' : selNom.length > 0 ? `Descargar selección (${selNom.length})` : 'Descargar Todas'}
                 </Button>
               )}
               <Button onClick={() => setDialogOpen(true)} className="gap-2">
@@ -335,6 +353,9 @@ export default function Nominas() {
       <DataTable
         key={`${filterWorker}-${filterMonth}-${filterYear}`}
         data={filteredPayrolls}
+        selectable={isAdmin}
+        selected={selNom}
+        onSelectedChange={setSelNom}
         onRefresh={loadData}
         columns={columns}
         searchField="employee_name"
