@@ -7,7 +7,9 @@ import PullToRefresh from '@/components/shared/PullToRefresh';
 export default function DataTable({
   data, columns, searchField, filterField, filterOptions,
   pageSize = 10, emptyMessage = 'No hay datos disponibles',
-  actions, onRefresh
+  actions, onRefresh,
+  // Selección múltiple (opcional): selected = array de ids, onSelectedChange(newArray)
+  selectable = false, selected = [], onSelectedChange
 }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
@@ -27,6 +29,19 @@ export default function DataTable({
     }
     return result;
   }, [data, search, filter, searchField, filterField]);
+
+  const selSet = new Set(selected);
+  const allFilteredSelected = filtered.length > 0 && filtered.every(r => selSet.has(r.id));
+  const toggleRow = (id) => {
+    const next = new Set(selSet);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    onSelectedChange && onSelectedChange([...next]);
+  };
+  const toggleAll = () => {
+    const next = new Set(selSet);
+    if (allFilteredSelected) filtered.forEach(r => next.delete(r.id)); else filtered.forEach(r => next.add(r.id));
+    onSelectedChange && onSelectedChange([...next]);
+  };
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const paged = filtered.slice(page * pageSize, (page + 1) * pageSize);
@@ -61,6 +76,11 @@ export default function DataTable({
             <table className="w-full">
               <thead>
                 <tr className="border-b border-border bg-secondary/50">
+                  {selectable && (
+                    <th className="px-4 py-3 w-10">
+                      <input type="checkbox" className="h-4 w-4 accent-primary cursor-pointer" checked={allFilteredSelected} onChange={toggleAll} title="Seleccionar todos" />
+                    </th>
+                  )}
                   {columns.map(col => (
                     <th key={col.key} className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                       {col.label}
@@ -72,13 +92,18 @@ export default function DataTable({
               <tbody className="divide-y divide-border">
                 {paged.length === 0 ? (
                   <tr>
-                    <td colSpan={columns.length + (actions ? 1 : 0)} className="px-4 py-12 text-center text-muted-foreground">
+                    <td colSpan={columns.length + (actions ? 1 : 0) + (selectable ? 1 : 0)} className="px-4 py-12 text-center text-muted-foreground">
                       {emptyMessage}
                     </td>
                   </tr>
                 ) : (
                   paged.map((row, i) => (
                     <tr key={row.id || i} className="hover:bg-secondary/30 transition-colors">
+                      {selectable && (
+                        <td className="px-4 py-3 w-10">
+                          <input type="checkbox" className="h-4 w-4 accent-primary cursor-pointer" checked={selSet.has(row.id)} onChange={() => toggleRow(row.id)} />
+                        </td>
+                      )}
                       {columns.map(col => (
                         <td key={col.key} className="px-4 py-3 text-sm">
                           {col.render ? col.render(row) : row[col.key]}
