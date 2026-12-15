@@ -15,6 +15,7 @@ import DataTable from '@/components/shared/DataTable';
 import StatusBadge from '@/components/shared/StatusBadge';
 import WorkOrderFilters from '@/components/parts/WorkOrderFilters';
 import SendWorkOrderEmailDialog, { isSecretaria } from '@/components/parts/SendWorkOrderEmailDialog';
+import { descargarCarpetaZip, fechaHoyTxt } from '@/lib/zipDownload';
 import moment from 'moment';
 
 export default function PartesTrabajo() {
@@ -26,6 +27,8 @@ export default function PartesTrabajo() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [downloadingId, setDownloadingId] = useState(null);
   const [mailOrder, setMailOrder] = useState(null);
+  const [selPartes, setSelPartes] = useState([]);
+  const [zipping, setZipping] = useState(false);
   // Botón de correo: secretaría y administradores/jefes.
   const canSendMail = isSecretaria(employee) || isAdmin;
   const emptyForm = { title: '', description: '', client_name: '', date: '', materials: '', notes: '', encargado_obra: '', encargado_email: '', obra_id: '' };
@@ -181,6 +184,31 @@ export default function PartesTrabajo() {
     }
   }
 
+  const toggleParte = (id) => setSelPartes(s => (s.includes(id) ? s.filter(x => x !== id) : [...s, id]));
+
+  // Descarga los partes seleccionados en una sola carpeta .zip
+  async function downloadSelected() {
+    const lista = orders.filter(o => selPartes.includes(o.id));
+    if (lista.length === 0) return;
+    setZipping(true);
+    try {
+      const archivos = [];
+      for (const o of lista) {
+        const blob = await generateWorkOrderPdf(o, { download: false });
+        const nombre = `Parte_${o.date || 'sin-fecha'}_${String(o.title || o.client_name || o.id).replace(/[^a-zA-Z0-9-]/g, '_').slice(0, 40)}.pdf`;
+        archivos.push({ nombre, blob });
+      }
+      await descargarCarpetaZip(archivos, `Partes_${fechaHoyTxt()}`);
+      toast({ variant: 'success', title: `${archivos.length} parte${archivos.length === 1 ? '' : 's'} descargado${archivos.length === 1 ? '' : 's'} en una carpeta` });
+      setSelPartes([]);
+    } catch (e) {
+      console.error(e);
+      toast({ title: 'Error al preparar la descarga', variant: 'destructive' });
+    } finally {
+      setZipping(false);
+    }
+  }
+
   const filteredOrders = useMemo(() => {
     return orders.filter(o => {
       if (filters.employee) {
@@ -216,9 +244,16 @@ export default function PartesTrabajo() {
         title="Partes de Trabajo"
         subtitle="Gestiona los partes de trabajo y su estado"
         actions={
-          <Button onClick={() => setDialogOpen(true)} className="gap-2">
-            <Plus size={18} /> Nuevo Parte
-          </Button>
+          <div className="flex gap-2">
+            {selPartes.length > 0 && (
+              <Button variant="outline" onClick={downloadSelected} disabled={zipping} className="gap-2 border-border">
+                {zipping ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} />} Descargar selección ({selPartes.length})
+              </Button>
+            )}
+            <Button onClick={() => setDialogOpen(true)} className="gap-2">
+              <Plus size={18} /> Nuevo Parte
+            </Button>
+          </div>
         }
       />
 
@@ -231,7 +266,8 @@ export default function PartesTrabajo() {
         ) : filteredOrders.map(row => (
           <div key={row.id} className="rounded-xl border border-border bg-card p-4 space-y-2">
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
+              <input type="checkbox" className="h-5 w-5 mt-0.5 accent-primary shrink-0" checked={selPartes.includes(row.id)} onChange={() => toggleParte(row.id)} />
+              <div className="min-w-0 flex-1">
                 <p className="font-medium break-words">{row.title}</p>
                 <p className="text-sm text-muted-foreground break-words">{row.client_name}</p>
               </div>
@@ -266,6 +302,9 @@ export default function PartesTrabajo() {
       <div className="hidden md:block">
       <DataTable
         data={filteredOrders}
+        selectable
+        selected={selPartes}
+        onSelectedChange={setSelPartes}
         onRefresh={loadOrders}
         columns={columns}
         filterField="status"
